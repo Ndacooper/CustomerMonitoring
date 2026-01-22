@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings · Support Command Center</title>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles/main.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <strong>🎯 Support Command Center</strong>
+    <div class="nav-links">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/tickets.html">Tickets</a>
+      <a href="/channels.html">Kanäle</a>
+      <a href="/team.html">Team</a>
+      <a href="/settings.html">Settings</a>
+    </div>
+    <div class="user-chip">
+      <span id="nav-user">Admin</span>
+      <button class="action-btn" id="logout">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header>
+      <h1>System Settings</h1>
+      <p class="subtitle">Konfiguriere Sicherheits- und Betriebsparameter für den Live-Betrieb.</p>
+    </header>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Sicherheits-Checkliste</h2>
+        </div>
+        <div class="tag-grid">
+          <div class="tag-card">
+            <strong>JWT Secret</strong>
+            <p>Setze einen sicheren Wert in der .env</p>
+          </div>
+          <div class="tag-card">
+            <strong>Admin Passwort</strong>
+            <p>Standard-Login anpassen</p>
+          </div>
+          <div class="tag-card">
+            <strong>HTTPS</strong>
+            <p>Nginx + Let's Encrypt</p>
+          </div>
+          <div class="tag-card">
+            <strong>Rate Limiting</strong>
+            <p>API-Drosselung aktivieren</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Systemstatus</h2>
+        </div>
+        <div class="tag-grid" id="health-grid">
+          <div class="tag-card">
+            <strong>API Status</strong>
+            <p id="health-status">lädt…</p>
+          </div>
+          <div class="tag-card">
+            <strong>Letzter Check</strong>
+            <p id="health-time">--:--</p>
+          </div>
+          <div class="tag-card">
+            <strong>Persistenz</strong>
+            <p>In-Memory (Demo)</p>
+          </div>
+          <div class="tag-card">
+            <strong>WebSocket</strong>
+            <p>Verbunden</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { apiRequest, requireAuth } from './js/api.js';
+    import './js/nav.js';
+
+    requireAuth();
+
+    async function loadHealth() {
+      const response = await apiRequest('/api/health', { headers: {} });
+      document.getElementById('health-status').textContent = response.status;
+      const time = new Date(response.time);
+      document.getElementById('health-time').textContent = time.toLocaleTimeString('de-DE', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    loadHealth();
+  </script>
+</body>
+</html>

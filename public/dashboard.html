@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Support Command Center - Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles/main.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <strong>🎯 Support Command Center</strong>
+    <div class="nav-links">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/tickets.html">Tickets</a>
+      <a href="/channels.html">Kanäle</a>
+      <a href="/team.html">Team</a>
+      <a href="/settings.html">Settings</a>
+    </div>
+    <div class="user-chip">
+      <span id="nav-user">Admin</span>
+      <button class="action-btn" id="logout">Logout</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <header>
+      <h1>🎯 Support Command Center</h1>
+      <p class="subtitle">Echtzeit-Überwachung aller Support-Kanäle</p>
+    </header>
+
+    <div class="filters">
+      <button class="filter-btn active" data-period="today">Heute</button>
+      <button class="filter-btn" data-period="week">Diese Woche</button>
+      <button class="filter-btn" data-period="month">Dieser Monat</button>
+      <button class="filter-btn" id="refresh-btn">
+        <span id="refresh-icon">🔄</span> Aktualisieren
+      </button>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Offene Tickets</div>
+        <div class="stat-value" id="open-tickets">-</div>
+        <div class="stat-change negative" id="open-change">lädt…</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Ø Antwortzeit</div>
+        <div class="stat-value" id="avg-response">-</div>
+        <div class="stat-change positive" id="response-change">lädt…</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Ø Lösungszeit</div>
+        <div class="stat-value" id="avg-resolution">-</div>
+        <div class="stat-change positive" id="resolution-change">lädt…</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Heute gelöst</div>
+        <div class="stat-value" id="resolved-today">-</div>
+        <div class="stat-change positive" id="resolved-change">lädt…</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Kanal-Übersicht</h2>
+          <a class="action-btn" href="/channels.html">Details</a>
+        </div>
+        <div class="channel-list" id="channel-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Team Performance</h2>
+          <a class="action-btn" href="/team.html">Alle anzeigen</a>
+        </div>
+        <div class="channel-list" id="team-performance"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Aktuelle Tickets</h2>
+        <a class="action-btn primary" href="/tickets.html">+ Neues Ticket</a>
+      </div>
+      <table class="tickets-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Kanal</th>
+            <th>Betreff</th>
+            <th>Status</th>
+            <th>Priorität</th>
+            <th>Wartezeit</th>
+            <th>Zugewiesen</th>
+          </tr>
+        </thead>
+        <tbody id="tickets-body"></tbody>
+      </table>
+    </div>
+
+    <div class="grid-2" style="margin-top: 2rem;">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Tickets nach Kanal</h2>
+        </div>
+        <div class="tag-grid" id="channel-chart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Antwortzeiten Trend</h2>
+        </div>
+        <div class="tag-grid" id="response-chart"></div>
+      </div>
+    </div>
+
+    <p class="footer">Live-Feed aktiv · Letztes Update <span id="last-update">--:--</span></p>
+  </div>
+
+  <script type="module">
+    import { apiRequest, requireAuth, getToken } from './js/api.js';
+    import './js/nav.js';
+
+    requireAuth();
+
+    const statusClasses = {
+      open: 'status-open',
+      progress: 'status-progress',
+      closed: 'status-closed'
+    };
+    const statusLabels = {
+      open: 'Offen',
+      progress: 'In Bearbeitung',
+      closed: 'Geschlossen'
+    };
+    const priorityClasses = {
+      high: 'priority-high',
+      medium: 'priority-medium',
+      low: 'priority-low'
+    };
+    const priorityLabels = {
+      high: 'Hoch',
+      medium: 'Mittel',
+      low: 'Niedrig'
+    };
+
+    const state = {
+      overview: null,
+      channels: [],
+      tickets: [],
+      team: [],
+      kpiHistory: []
+    };
+
+    function updateTimestamp() {
+      const now = new Date();
+      document.getElementById('last-update').textContent = now.toLocaleTimeString('de-DE', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function renderOverview() {
+      if (!state.overview) return;
+      document.getElementById('open-tickets').textContent = state.overview.openTickets;
+      document.getElementById('avg-response').innerHTML = `${state.overview.avgResponseMinutes}<span style="font-size: 1.2rem;">min</span>`;
+      document.getElementById('avg-resolution').innerHTML = `${state.overview.avgResolutionHours}<span style="font-size: 1.2rem;">h</span>`;
+      document.getElementById('resolved-today').textContent = state.overview.resolvedToday;
+      updateTimestamp();
+    }
+
+    function renderChannels() {
+      const channelList = document.getElementById('channel-list');
+      channelList.innerHTML = state.channels
+        .map((channel) => `
+          <div class="channel-item">
+            <div class="channel-icon" style="background: ${channel.color}20; color: ${channel.color};">
+              ${channel.icon}
+            </div>
+            <div class="channel-info">
+              <div class="channel-name">${channel.name}</div>
+              <div class="channel-stats">${channel.open} offen • ${channel.closed} geschlossen</div>
+              <div class="badge">${channel.enabled ? 'Aktiv' : 'Pausiert'}</div>
+            </div>
+            <div class="channel-metrics">
+              <div class="metric">
+                <span class="metric-label">Antwort</span>
+                <span class="metric-value">${channel.avgResponseMinutes} min</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Lösung</span>
+                <span class="metric-value">${channel.avgResolutionHours} h</span>
+              </div>
+            </div>
+          </div>
+        `)
+        .join('');
+    }
+
+    function renderTickets() {
+      const ticketsBody = document.getElementById('tickets-body');
+      ticketsBody.innerHTML = state.tickets
+        .slice(0, 6)
+        .map((ticket) => {
+          const channel = state.channels.find((c) => c.id === ticket.channel);
+          return `
+            <tr>
+              <td><strong>${ticket.id}</strong></td>
+              <td>${channel ? channel.icon : '💬'} ${channel ? channel.name : ticket.channel}</td>
+              <td>${ticket.subject}</td>
+              <td><span class="status-badge ${statusClasses[ticket.status]}">${statusLabels[ticket.status]}</span></td>
+              <td><span class="priority-badge ${priorityClasses[ticket.priority]}">${priorityLabels[ticket.priority]}</span></td>
+              <td class="time-value">${ticket.waitMinutes} min</td>
+              <td>${ticket.assignee}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function renderTeam() {
+      const teamPerformance = document.getElementById('team-performance');
+      teamPerformance.innerHTML = state.team
+        .map((member) => `
+          <div class="channel-item">
+            <div class="channel-icon" style="background: var(--accent); color: #fff;">
+              ${member.avatar}
+            </div>
+            <div class="channel-info">
+              <div class="channel-name">${member.name}</div>
+              <div class="channel-stats">${member.resolvedToday} gelöst heute</div>
+            </div>
+            <div class="channel-metrics">
+              <div class="metric">
+                <span class="metric-label">Ø Zeit</span>
+                <span class="metric-value">${member.avgResolutionHours} h</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">CSAT</span>
+                <span class="metric-value">${member.satisfaction}%</span>
+              </div>
+            </div>
+          </div>
+        `)
+        .join('');
+    }
+
+    function renderCharts() {
+      const channelChart = document.getElementById('channel-chart');
+      channelChart.innerHTML = state.channels
+        .map((channel) => `
+          <div class="tag-card">
+            <strong>${channel.name}</strong>
+            <p>${channel.open} offen · ${channel.closed} gelöst</p>
+          </div>
+        `)
+        .join('');
+
+      const responseChart = document.getElementById('response-chart');
+      responseChart.innerHTML = state.kpiHistory
+        .map((entry) => `
+          <div class="tag-card">
+            <strong>${entry.day}</strong>
+            <p>${entry.responseMinutes} min · ${entry.resolutionHours} h</p>
+            <span class="badge">${entry.closed} gelöst</span>
+          </div>
+        `)
+        .join('');
+    }
+
+    async function loadData() {
+      const [overview, channels, tickets, team] = await Promise.all([
+        apiRequest('/api/overview'),
+        apiRequest('/api/channels'),
+        apiRequest('/api/tickets'),
+        apiRequest('/api/team')
+      ]);
+      state.overview = overview.overview;
+      state.kpiHistory = overview.kpiHistory;
+      state.channels = channels.channels;
+      state.tickets = tickets.tickets;
+      state.team = team.team;
+      renderOverview();
+      renderChannels();
+      renderTickets();
+      renderTeam();
+      renderCharts();
+    }
+
+    function setupFilters() {
+      document.querySelectorAll('.filter-btn[data-period]').forEach((btn) => {
+        btn.addEventListener('click', async (event) => {
+          document.querySelectorAll('.filter-btn[data-period]').forEach((entry) => entry.classList.remove('active'));
+          event.target.classList.add('active');
+          await loadData();
+        });
+      });
+    }
+
+    function setupRefresh() {
+      const refreshBtn = document.getElementById('refresh-btn');
+      refreshBtn.addEventListener('click', async () => {
+        const icon = document.getElementById('refresh-icon');
+        icon.classList.add('refresh-indicator');
+        await loadData();
+        setTimeout(() => icon.classList.remove('refresh-indicator'), 300);
+      });
+    }
+
+    function setupSocket() {
+      const token = getToken();
+      if (!token) return;
+      const socket = new WebSocket(`ws://${window.location.host}/ws?token=${token}`);
+      socket.addEventListener('message', (event) => {
+        const message = JSON.parse(event.data);
+        if (message.type === 'overview:update') {
+          state.overview = message.payload;
+          renderOverview();
+        }
+        if (message.type === 'channel:update') {
+          state.channels = state.channels.map((channel) =>
+            channel.id === message.payload.id ? message.payload : channel
+          );
+          renderChannels();
+        }
+        if (message.type === 'ticket:new') {
+          state.tickets = [message.payload, ...state.tickets];
+          renderTickets();
+        }
+        if (message.type === 'ticket:update') {
+          state.tickets = state.tickets.map((ticket) =>
+            ticket.id === message.payload.id ? message.payload : ticket
+          );
+          renderTickets();
+        }
+        updateTimestamp();
+      });
+    }
+
+    loadData();
+    setupFilters();
+    setupRefresh();
+    setupSocket();
+  </script>
+</body>
+</html>

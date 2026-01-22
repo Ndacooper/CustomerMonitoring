@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tickets · Support Command Center</title>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles/main.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <strong>🎯 Support Command Center</strong>
+    <div class="nav-links">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/tickets.html">Tickets</a>
+      <a href="/channels.html">Kanäle</a>
+      <a href="/team.html">Team</a>
+      <a href="/settings.html">Settings</a>
+    </div>
+    <div class="user-chip">
+      <span id="nav-user">Admin</span>
+      <button class="action-btn" id="logout">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header>
+      <h1>Tickets & Workflows</h1>
+      <p class="subtitle">Übersicht über alle aktiven Fälle und neue Anfragen.</p>
+    </header>
+
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Aktive Tickets</h2>
+          <span class="badge" id="ticket-count">0 Tickets</span>
+        </div>
+        <table class="tickets-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Kanal</th>
+              <th>Betreff</th>
+              <th>Status</th>
+              <th>Priorität</th>
+              <th>Assignee</th>
+            </tr>
+          </thead>
+          <tbody id="tickets-body"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Neues Ticket erstellen</h2>
+        </div>
+        <form id="ticket-form">
+          <div class="form-group">
+            <label for="ticket-subject">Betreff</label>
+            <input id="ticket-subject" type="text" placeholder="Kurzbeschreibung" required />
+          </div>
+          <div class="form-group">
+            <label for="ticket-customer">Kunde</label>
+            <input id="ticket-customer" type="text" placeholder="Name" required />
+          </div>
+          <div class="form-group">
+            <label for="ticket-channel">Kanal</label>
+            <select id="ticket-channel" required></select>
+          </div>
+          <div class="form-group">
+            <label for="ticket-priority">Priorität</label>
+            <select id="ticket-priority" required>
+              <option value="high">Hoch</option>
+              <option value="medium" selected>Mittel</option>
+              <option value="low">Niedrig</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="ticket-assignee">Zugewiesen an</label>
+            <input id="ticket-assignee" type="text" placeholder="Teammitglied" required />
+          </div>
+          <button class="action-btn primary" type="submit">Ticket speichern</button>
+          <p class="notice" id="ticket-notice" style="display: none; margin-top: 1rem;"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { apiRequest, requireAuth } from './js/api.js';
+    import './js/nav.js';
+
+    requireAuth();
+
+    const ticketsBody = document.getElementById('tickets-body');
+    const ticketCount = document.getElementById('ticket-count');
+    const ticketForm = document.getElementById('ticket-form');
+    const ticketNotice = document.getElementById('ticket-notice');
+    const ticketChannel = document.getElementById('ticket-channel');
+
+    const statusClasses = {
+      open: 'status-open',
+      progress: 'status-progress',
+      closed: 'status-closed'
+    };
+    const statusLabels = {
+      open: 'Offen',
+      progress: 'In Bearbeitung',
+      closed: 'Geschlossen'
+    };
+    const priorityClasses = {
+      high: 'priority-high',
+      medium: 'priority-medium',
+      low: 'priority-low'
+    };
+    const priorityLabels = {
+      high: 'Hoch',
+      medium: 'Mittel',
+      low: 'Niedrig'
+    };
+
+    let channels = [];
+
+    function renderTickets(list) {
+      ticketsBody.innerHTML = list
+        .map((ticket) => {
+          const channel = channels.find((item) => item.id === ticket.channel);
+          return `
+            <tr>
+              <td><strong>${ticket.id}</strong></td>
+              <td>${channel ? channel.icon : '💬'} ${channel ? channel.name : ticket.channel}</td>
+              <td>${ticket.subject}</td>
+              <td><span class="status-badge ${statusClasses[ticket.status]}">${statusLabels[ticket.status]}</span></td>
+              <td><span class="priority-badge ${priorityClasses[ticket.priority]}">${priorityLabels[ticket.priority]}</span></td>
+              <td>${ticket.assignee}</td>
+            </tr>
+          `;
+        })
+        .join('');
+      ticketCount.textContent = `${list.length} Tickets`;
+    }
+
+    async function loadData() {
+      const [channelsResponse, ticketsResponse] = await Promise.all([
+        apiRequest('/api/channels'),
+        apiRequest('/api/tickets')
+      ]);
+      channels = channelsResponse.channels;
+      ticketChannel.innerHTML = channels
+        .map((channel) => `<option value="${channel.id}">${channel.name}</option>`)
+        .join('');
+      renderTickets(ticketsResponse.tickets);
+    }
+
+    ticketForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      ticketNotice.style.display = 'none';
+      const payload = {
+        subject: document.getElementById('ticket-subject').value,
+        customer: document.getElementById('ticket-customer').value,
+        channel: ticketChannel.value,
+        priority: document.getElementById('ticket-priority').value,
+        assignee: document.getElementById('ticket-assignee').value
+      };
+      try {
+        await apiRequest('/api/tickets', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        ticketForm.reset();
+        await loadData();
+        ticketNotice.textContent = 'Ticket wurde erstellt und an den Live-Feed gesendet.';
+        ticketNotice.style.display = 'block';
+      } catch (error) {
+        ticketNotice.textContent = error.message;
+        ticketNotice.style.display = 'block';
+      }
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
