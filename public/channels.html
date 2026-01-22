@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kanäle · Support Command Center</title>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles/main.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <strong>🎯 Support Command Center</strong>
+    <div class="nav-links">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/tickets.html">Tickets</a>
+      <a href="/channels.html">Kanäle</a>
+      <a href="/team.html">Team</a>
+      <a href="/settings.html">Settings</a>
+    </div>
+    <div class="user-chip">
+      <span id="nav-user">Admin</span>
+      <button class="action-btn" id="logout">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header>
+      <h1>Channel Management</h1>
+      <p class="subtitle">Steuere alle Support-Kanäle zentral inklusive Status, Metriken und Health.</p>
+    </header>
+
+    <section class="grid-2" id="channel-grid"></section>
+  </main>
+
+  <script type="module">
+    import { apiRequest, requireAuth } from './js/api.js';
+    import './js/nav.js';
+
+    requireAuth();
+
+    const channelGrid = document.getElementById('channel-grid');
+
+    function renderChannels(channels) {
+      channelGrid.innerHTML = channels
+        .map(
+          (channel) => `
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">${channel.icon} ${channel.name}</h2>
+                <label class="toggle">
+                  <input type="checkbox" data-id="${channel.id}" ${channel.enabled ? 'checked' : ''} />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="tag-grid">
+                <div class="tag-card">
+                  <strong>Offen</strong>
+                  <p>${channel.open} Tickets</p>
+                </div>
+                <div class="tag-card">
+                  <strong>Gelöst</strong>
+                  <p>${channel.closed} Tickets</p>
+                </div>
+                <div class="tag-card">
+                  <strong>Ø Antwortzeit</strong>
+                  <p>${channel.avgResponseMinutes} min</p>
+                </div>
+                <div class="tag-card">
+                  <strong>Ø Lösungszeit</strong>
+                  <p>${channel.avgResolutionHours} h</p>
+                </div>
+              </div>
+            </div>
+          `
+        )
+        .join('');
+    }
+
+    async function loadChannels() {
+      const result = await apiRequest('/api/channels');
+      renderChannels(result.channels);
+    }
+
+    channelGrid.addEventListener('change', async (event) => {
+      if (event.target.matches('input[type="checkbox"]')) {
+        const channelId = event.target.dataset.id;
+        await apiRequest(`/api/channels/${channelId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ enabled: event.target.checked })
+        });
+      }
+    });
+
+    loadChannels();
+  </script>
+</body>
+</html>

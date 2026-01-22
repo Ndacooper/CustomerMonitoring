@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Team · Support Command Center</title>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles/main.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <strong>🎯 Support Command Center</strong>
+    <div class="nav-links">
+      <a href="/dashboard.html">Dashboard</a>
+      <a href="/tickets.html">Tickets</a>
+      <a href="/channels.html">Kanäle</a>
+      <a href="/team.html">Team</a>
+      <a href="/settings.html">Settings</a>
+    </div>
+    <div class="user-chip">
+      <span id="nav-user">Admin</span>
+      <button class="action-btn" id="logout">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header>
+      <h1>Team Performance</h1>
+      <p class="subtitle">Verfolge Leistung, SLA und Zufriedenheit pro Mitarbeiter.</p>
+    </header>
+
+    <section class="grid-2" id="team-grid"></section>
+  </main>
+
+  <script type="module">
+    import { apiRequest, requireAuth } from './js/api.js';
+    import './js/nav.js';
+
+    requireAuth();
+
+    const teamGrid = document.getElementById('team-grid');
+
+    function renderTeam(team) {
+      teamGrid.innerHTML = team
+        .map(
+          (member) => `
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">${member.name}</h2>
+                <span class="badge">${member.satisfaction}% CSAT</span>
+              </div>
+              <div class="tag-grid">
+                <div class="tag-card">
+                  <strong>Heute gelöst</strong>
+                  <p>${member.resolvedToday} Tickets</p>
+                </div>
+                <div class="tag-card">
+                  <strong>Ø Lösungszeit</strong>
+                  <p>${member.avgResolutionHours} h</p>
+                </div>
+                <div class="tag-card">
+                  <strong>Status</strong>
+                  <p>Aktiv in Queue</p>
+                </div>
+                <div class="tag-card">
+                  <strong>Schicht</strong>
+                  <p>09:00 - 17:00</p>
+                </div>
+              </div>
+            </div>
+          `
+        )
+        .join('');
+    }
+
+    async function loadTeam() {
+      const result = await apiRequest('/api/team');
+      renderTeam(result.team);
+    }
+
+    loadTeam();
+  </script>
+</body>
+</html>
